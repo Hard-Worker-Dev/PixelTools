@@ -60,6 +60,13 @@ describe("browser image rendering pipeline", () => {
     expect(toBlobSpy).toHaveBeenCalledOnce();
   });
 
+  it("rejects browser PNG fallback when WebP encoding was requested", async () => {
+    toBlobSpy.mockImplementation((callback: BlobCallback) => callback(new Blob(["png"], {type:"image/png"})));
+    const file = new File(["source"], "source.jpg", {type:"image/jpeg"});
+    await expect(renderImage(file, {format:"image/webp"})).rejects.toThrow("cannot encode the selected format");
+    expect(close).toHaveBeenCalledOnce();
+  });
+
   it("forces PNG output and clips the canvas for rounded corners", async () => {
     const file = new File(["source"], "source.jpg", { type: "image/jpeg" });
     const output = await renderImage(file, { format: "image/jpeg", cornerRadius: 24 });

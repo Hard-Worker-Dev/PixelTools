@@ -22,11 +22,23 @@ describe("BatchImageTool", () => {
     const input = container.querySelector<HTMLInputElement>('input[type="file"]');
     expect(input).toBeTruthy();
     fireEvent.change(input as HTMLInputElement, { target: { files: [file] } });
-    await user.click(screen.getByRole("button", { name: "Process 1 images" }));
+    await user.click(screen.getByRole("button", { name: "Process 1 image" }));
     expect(await screen.findByText("Batch results")).toBeTruthy();
-    expect(screen.getByText("photo-pixeltools.webp")).toBeTruthy();
+    expect(screen.getByText("photo-pixeltools.jpg")).toBeTruthy();
     expect(screen.getByRole("button", { name: /Download all as ZIP/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Download photo-pixeltools.webp/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Download photo-pixeltools.jpg/ })).toBeTruthy();
+  });
+
+  it("preserves files with equal metadata but distinct contents", async () => {
+    const user = userEvent.setup();
+    const {container} = render(<BatchImageTool />);
+    const files = [
+      new File(["aaa"], "same.png", {type:"image/png", lastModified:100}),
+      new File(["bbb"], "same.png", {type:"image/png", lastModified:100})
+    ];
+    fireEvent.change(container.querySelector<HTMLInputElement>('input[type="file"]')!, {target:{files}});
+    await user.click(screen.getByRole("button",{name:"Process 2 images"}));
+    expect(await screen.findByText(/2 ready · 0 failed/)).toBeTruthy();
   });
 
   it("rejects unsupported file types without processing them", () => {
@@ -45,7 +57,7 @@ describe("BatchImageTool", () => {
     const file = new File(["broken"], "broken.png", { type: "image/png" });
     const input = container.querySelector<HTMLInputElement>('input[type="file"]');
     fireEvent.change(input as HTMLInputElement, { target: { files: [file] } });
-    await user.click(screen.getByRole("button", { name: "Process 1 images" }));
+    await user.click(screen.getByRole("button", { name: "Process 1 image" }));
     expect(await screen.findByText("Batch results")).toBeTruthy();
     expect(screen.getByText(/broken.png:/)).toBeTruthy();
     expect(screen.getByText(/0 ready · 1 failed/)).toBeTruthy();

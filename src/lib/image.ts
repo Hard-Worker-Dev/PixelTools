@@ -79,25 +79,26 @@ export async function readImageDimensions(file: File): Promise<ImageDimensions> 
     }
   }
 
-  if (file.type === "image/webp" && bytes.length >= 30 && ascii(0, 4) === "RIFF" && ascii(8, 4) === "WEBP") {
+  if (file.type === "image/webp" && bytes.length >= 25 && ascii(0, 4) === "RIFF" && ascii(8, 4) === "WEBP") {
     let offset = 12;
     while (offset + 8 <= bytes.length) {
       const kind = ascii(offset, 4);
       const chunkLength = view.getUint32(offset + 4, true);
       const data = offset + 8;
-      if (data + chunkLength > bytes.length) break;
-      if (kind === "VP8X" && chunkLength >= 10) {
+      // The image payload can exceed the header sample, but the dimension bytes must be present.
+      if (data + chunkLength > file.size) break;
+      if (kind === "VP8X" && chunkLength >= 10 && data + 10 <= bytes.length) {
         const width = 1 + bytes[data + 4] + (bytes[data + 5] << 8) + (bytes[data + 6] << 16);
         const height = 1 + bytes[data + 7] + (bytes[data + 8] << 8) + (bytes[data + 9] << 16);
         return dimensions(width, height);
       }
-      if (kind === "VP8L" && chunkLength >= 5 && bytes[data] === 0x2f) {
+      if (kind === "VP8L" && chunkLength >= 5 && data + 5 <= bytes.length && bytes[data] === 0x2f) {
         const b1 = bytes[data + 1], b2 = bytes[data + 2], b3 = bytes[data + 3], b4 = bytes[data + 4];
         const width = 1 + (b1 & 0x3f) + ((b2 & 0x3f) << 6);
         const height = 1 + ((b2 >> 6) & 0x03) + (b3 << 2) + ((b4 & 0x0f) << 10);
         return dimensions(width, height);
       }
-      if (kind === "VP8 " && chunkLength >= 10 && bytes[data + 3] === 0x9d && bytes[data + 4] === 0x01 && bytes[data + 5] === 0x2a) {
+      if (kind === "VP8 " && chunkLength >= 10 && data + 10 <= bytes.length && bytes[data + 3] === 0x9d && bytes[data + 4] === 0x01 && bytes[data + 5] === 0x2a) {
         return dimensions(view.getUint16(data + 6, true) & 0x3fff, view.getUint16(data + 8, true) & 0x3fff);
       }
       offset += 8 + chunkLength + (chunkLength & 1);
@@ -286,7 +287,16 @@ export async function renderImage(file: File, options: RenderOptions = {}): Prom
         logo.close();
       }
     }
-    return await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("Could not export this image format.")), mime, Math.min(1, Math.max(0.1, options.quality ?? 0.85))));
+    try {
+      return await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => {
+        if (!blob?.size) { reject(new Error("Could not export this image format.")); return; }
+        if (blob.type !== mime) { reject(new Error("This browser cannot encode the selected format. Choose JPG or PNG, or use a different browser.")); return; }
+        resolve(blob);
+      }, mime, Math.min(1, Math.max(0.1, options.quality ?? 0.85))));
+    } finally {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
   } finally {
     bitmap.close();
   }

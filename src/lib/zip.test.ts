@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { createZipBlob, crc32 } from "./zip";
+import { createZipBlob, crc32, uniqueZipEntryNames } from "./zip";
 
 describe("ZIP archive utilities", () => {
   it("calculates the standard CRC-32 checksum", () => {
@@ -28,6 +28,17 @@ describe("ZIP archive utilities", () => {
       { name: "same.png", data: new Uint8Array([1]) },
       { name: "SAME.PNG", data: new Uint8Array([2]) }
     ])).rejects.toThrow("filenames must be unique");
+  });
+
+  it("allocates unique portable entry names after sanitizing and truncating", async () => {
+    const inputs = ["photo?.png", "photo*.png", "PHOTO_-2.PNG", "../photo_.png", "CON.txt", "é.png", "e\u0301.png", "😀".repeat(150) + ".png", "😀".repeat(151) + ".png"];
+    const names = uniqueZipEntryNames(inputs);
+    expect(new Set(names.map(name => name.toLowerCase())).size).toBe(inputs.length);
+    expect(names.slice(0, 4)).toEqual(["photo_.png", "photo_-2.png", "PHOTO_-2-2.PNG", "photo_-3.png"]);
+    expect(names[4]).toBe("_CON.txt");
+    expect(names[6]).toBe("é-2.png");
+    expect(names.every(name => new TextEncoder().encode(name).length <= 180)).toBe(true);
+    await expect(createZipBlob(names.map(name => ({name, data: new Uint8Array([1])})))).resolves.toBeInstanceOf(Blob);
   });
 
   it("strips directory traversal from entry names", async () => {

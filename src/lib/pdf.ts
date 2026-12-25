@@ -1,3 +1,5 @@
+import { readImageDimensions } from "./image";
+
 export interface PdfImagePage {
   bytes: Uint8Array;
   width: number;
@@ -112,6 +114,18 @@ export async function createPdfFromImages(
 
   const pages: PdfImagePage[] = [];
   let totalPixels = 0;
+  let outputBytes = 0;
+  // Validate all headers and the combined pixel budget before any full decode.
+  for (const file of files) {
+    throwIfAborted(signal);
+    const { width, height } = await readImageDimensions(file);
+    if (width > 12000 || height > 12000 || width * height > 60000000) {
+      throw new Error(file.name + ": image exceeds the 12,000 px per-side or 60 megapixel safety limit.");
+    }
+    totalPixels += width * height;
+    if (totalPixels > 120000000) throw new Error("The selected images exceed the 120 megapixel combined processing limit. Create smaller PDFs in separate batches.");
+  }
+  totalPixels = 0;
   for (let index = 0; index < files.length; index += 1) {
     throwIfAborted(signal);
     const file = files[index];
@@ -124,18 +138,28 @@ export async function createPdfFromImages(
       totalPixels += bitmap.width * bitmap.height;
       if (totalPixels > 120000000) throw new Error("The selected images exceed the 120 megapixel combined processing limit. Create smaller PDFs in separate batches.");
       const canvas = document.createElement("canvas");
-      canvas.width = bitmap.width;
-      canvas.height = bitmap.height;
+      const landscape = bitmap.width > bitmap.height;
+      const scale = Math.min(1, (landscape ? 3508 : 2480) / bitmap.width, (landscape ? 2480 : 3508) / bitmap.height);
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      try {
       const context = canvas.getContext("2d");
       if (!context) throw new Error("Your browser could not start image processing.");
       context.fillStyle = "#FFFFFF";
       context.fillRect(0, 0, canvas.width, canvas.height);
-      context.drawImage(bitmap, 0, 0);
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
       const jpeg = await new Promise<Blob>((resolve, reject) => {
         canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error(file.name + ": could not encode this image as JPEG.")), "image/jpeg", Math.max(0.5, Math.min(1, quality)));
       });
       throwIfAborted(signal);
-      pages.push({ bytes: new Uint8Array(await jpeg.arrayBuffer()), width: bitmap.width, height: bitmap.height });
+      if (jpeg.type !== "image/jpeg" || !jpeg.size) throw new Error(file.name + ": JPEG encoding is unavailable.");
+      outputBytes += jpeg.size;
+      if (outputBytes > 150 * 1024 * 1024) throw new Error("The generated PDF would exceed the 150 MB output safety limit.");
+      pages.push({ bytes: new Uint8Array(await jpeg.arrayBuffer()), width: canvas.width, height: canvas.height });
+      } finally {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
     } finally {
       bitmap.close();
     }

@@ -72,6 +72,9 @@ The repository's `wrangler.jsonc` is used only by the separate Cloudflare Worker
 
 No server-side environment variables are required for the current browser-only release. If the production hostname changes, update canonical URLs, sitemap and robots.txt.
 
+## Accessible release-candidate build
+The existing production Pages project uses the standard build. An isolated public release-candidate project can be built with `node scripts/build-public-rc.mjs`, emitting the same working tools with explicit draft legal pages, the RC hostname, and noindex headers/meta tags until the remaining legal and physical-device gates are satisfied. The RC is not a final stable release.
+
 ## Release and support
 - Release status and manual acceptance gates: [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md)
 - Detailed browser/device and export acceptance matrix: [MANUAL_QA_MATRIX.md](MANUAL_QA_MATRIX.md)

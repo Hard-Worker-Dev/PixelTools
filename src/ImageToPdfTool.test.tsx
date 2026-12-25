@@ -31,6 +31,19 @@ describe("ImageToPdfTool", () => {
     expect(screen.getByRole("button", { name: /Download PDF/ })).toBeTruthy();
   });
 
+  it("does not discard different images with equal metadata", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<ImageToPdfTool />);
+    const files = [
+      new File(["aaa"], "same.jpg", {type:"image/jpeg", lastModified:100}),
+      new File(["bbb"], "same.jpg", {type:"image/jpeg", lastModified:100})
+    ];
+    fireEvent.change(container.querySelector<HTMLInputElement>('input[type="file"]')!, {target:{files}});
+    await user.click(screen.getByRole("button",{name:/Create PDF · 2 pages/}));
+    expect(await screen.findByText("Your PDF is ready")).toBeTruthy();
+    expect(vi.mocked(createPdfFromImages).mock.calls[0][0]).toEqual(files);
+  });
+
   it("lets the user change page order before export", () => {
     const { container } = render(<ImageToPdfTool />);
     const input = container.querySelector<HTMLInputElement>('input[type="file"]');

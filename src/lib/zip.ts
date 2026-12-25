@@ -19,9 +19,35 @@ export function crc32(bytes: Uint8Array): number {
 
 function safeEntryName(name: string): string {
   const normalized = name.replace(/\\/g, "/").split("/").pop() ?? "";
-  const safe = normalized.replace(/[\u0000-\u001f<>:"|?*]/g, "_").replace(/^\.+$/, "file").trim();
-  if (!safe || safe.length > 180) throw new Error("ZIP entries need a valid filename of 1–180 characters.");
+  let safe = normalized.normalize("NFC").replace(/[\u0000-\u001f<>:"|?*]/g, "_").trim().replace(/[. ]+$/, "");
+  if (!safe || /^\.+$/.test(safe)) safe = "file";
+  // Windows device names cannot be extracted as files, even with extensions.
+  if (/^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i.test(safe)) safe = "_" + safe;
   return safe;
+}
+
+/** Allocate unique portable names AFTER sanitization, reserving bytes for suffixes. */
+export function uniqueZipEntryNames(names: string[]): string[] {
+  const used = new Set<string>();
+  return names.map(name => {
+    const safe = safeEntryName(name);
+    const dot = safe.lastIndexOf(".");
+    const stem = dot > 0 ? safe.slice(0, dot) : safe;
+    const ext = dot > 0 && safe.length - dot <= 16 ? safe.slice(dot) : "";
+    const base = ext ? stem : safe;
+    for (let i = 1; ; i++) {
+      const suffix = (i === 1 ? "" : "-" + i) + ext;
+      // Limit UTF-8 bytes, not UTF-16 units; never split a Unicode surrogate pair.
+      let prefix = "";
+      for (const ch of base) {
+        if (encoder.encode(prefix + ch + suffix).length > 180) break;
+        prefix += ch;
+      }
+      const candidate = (prefix || "file") + suffix;
+      const key = candidate.toLowerCase();
+      if (!used.has(key)) { used.add(key); return candidate; }
+    }
+  });
 }
 
 function dosDateTime(date: Date): { date: number; time: number } {
@@ -46,6 +72,7 @@ export async function createZipBlob(entries: ZipEntry[]): Promise<Blob> {
 
   for (const entry of entries) {
     const name = safeEntryName(entry.name);
+    if (encoder.encode(name).length > 180) throw new Error("ZIP filenames must be no longer than 180 UTF-8 bytes.");
     if (names.has(name.toLowerCase())) throw new Error("ZIP filenames must be unique: " + name);
     names.add(name.toLowerCase());
     const nameBytes = encoder.encode(name);

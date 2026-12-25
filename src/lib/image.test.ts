@@ -131,6 +131,31 @@ describe("image utilities", () => {
     await expect(readImageDimensions(file)).resolves.toEqual({ width: 1920, height: 1080 });
   });
 
+  it("reads a large simple VP8L chunk from a bounded header sample", async () => {
+    const payloadLength = 1100000;
+    const bytes = new Uint8Array(payloadLength + 20);
+    bytes.set([0x52,0x49,0x46,0x46], 0);
+    bytes.set([0x57,0x45,0x42,0x50,0x56,0x50,0x38,0x4c], 8);
+    const view = new DataView(bytes.buffer);
+    view.setUint32(4, bytes.length - 8, true);
+    view.setUint32(16, payloadLength, true);
+    bytes.set([0x2f, 0xff, 0x1f, 0x7f, 0], 20); // 2048 x 509
+    await expect(readImageDimensions(new File([bytes], "large.webp", {type:"image/webp"}))).resolves.toEqual({width:2048,height:509});
+    await expect(readImageDimensions(new File([bytes.slice(0, 30)], "truncated.webp", {type:"image/webp"}))).rejects.toThrow("Could not read");
+  });
+
+  it("reads large simple VP8 chunk dimensions", async () => {
+    const bytes = new Uint8Array(1100020);
+    bytes.set([0x52,0x49,0x46,0x46], 0);
+    bytes.set([0x57,0x45,0x42,0x50,0x56,0x50,0x38,0x20], 8);
+    const view = new DataView(bytes.buffer);
+    view.setUint32(4, bytes.length - 8, true);
+    view.setUint32(16, bytes.length - 20, true);
+    bytes.set([0x9d,0x01,0x2a], 23);
+    view.setUint16(26, 1600, true); view.setUint16(28, 900, true);
+    await expect(readImageDimensions(new File([bytes], "large.webp", {type:"image/webp"}))).resolves.toEqual({width:1600,height:900});
+  });
+
   it("rejects files whose header does not match a supported image", async () => {
     const file = new File(["not an image"], "bad.png", { type: "image/png" });
     await expect(readImageDimensions(file)).rejects.toThrow("Could not read image dimensions");
