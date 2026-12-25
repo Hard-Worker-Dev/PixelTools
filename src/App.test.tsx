@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import App from "./App";
 import exifr from "exifr";
@@ -521,7 +521,7 @@ describe("PixelTools ease-of-use workflows", () => {
     fireEvent.change(upload as HTMLInputElement, { target: { files: [source] } });
     await screen.findByAltText("Selected image preview");
     const dataUrl = await screen.findByLabelText("Base64 data URL") as HTMLTextAreaElement;
-    expect(dataUrl.value.startsWith("data:image/png;base64,")).toBe(true);
+    await waitFor(()=>expect(dataUrl.value.startsWith("data:image/png;base64,")).toBe(true));
     fireEvent.change(screen.getByLabelText("Output type"), { target: { value: "raw" } });
     const rawBase64 = screen.getByLabelText("Raw Base64 text") as HTMLTextAreaElement;
     expect(rawBase64.value).not.toContain(",");

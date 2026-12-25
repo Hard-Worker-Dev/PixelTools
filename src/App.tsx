@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import BatchImageTool from "./BatchImageTool";
 import ImageToPdfTool from "./ImageToPdfTool";
+import PwaStatus from "./PwaStatus";
 import exifr from "exifr";
 import {
   ArrowDownToLine, ArrowRight, Check, Copy, FileImage, Image as ImageIcon,
@@ -792,6 +793,7 @@ export default function App() {
           <div className="sparkle s1">✳</div><div className="sparkle s2">✦</div>
         </div>
       </section>
+      <PwaStatus/>
       <section className="trust-strip"><span><LockKeyhole size={16}/> Your images stay on your device</span><span><Check size={16}/> No sign-up required</span><span><Sparkles size={16}/> Always free</span></section>
       <section className="tools-section" id="tools">
         <div className="section-heading"><div><div className="eyebrow">THE TOOLKIT</div><h2>Find the right tool.<br/><span>Get straight to work.</span></h2></div><p>Eighteen focused tools for image editing, optimization, batch workflows and PDFs. Search by task or browse a category.</p></div>

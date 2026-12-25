@@ -36,15 +36,5 @@ for (const library of libraries) {
   notices += '\n\n--- ' + name + ' ' + version + ' ---\n' + await readFile(path.join(dir,license),'utf8');
 }
 await writeFile('dist/THIRD_PARTY_NOTICES.txt',notices);
-await writeFile('dist/README-LOCAL.txt', [
- 'PixelTools 1.0.0-rc.3 — browser toolkit release candidate',
- 'This is the same static browser build used by the accessible RC website, not an APK or executable installer.',
- 'Extract all files in this archive into one folder.',
- 'Run a local HTTP server from that folder (Python 3: python -m http.server 8080 --bind 127.0.0.1).',
- 'Open http://127.0.0.1:8080/ in a modern browser. Internet is not needed to process local images.',
- 'Do not open index.html directly via file://; browser JavaScript modules require HTTP.',
- 'Browser-local JPG/PNG/WebP support varies. The 18 tools include non-AI solid-color removal and enlargement.',
- 'The privacy and terms documents are release-candidate drafts; physical-device QA and legal review remain open.',
- 'For copyright notices, see THIRD_PARTY_NOTICES.txt.',
- 'Source repository: https://github.com/Hard-Worker-Dev/PixelTools'
-].join('\n')+'\n');
+// Recompute the content-addressed precache after RC canonical/noindex changes.
+execFileSync(process.execPath,['scripts/generate-service-worker.mjs'],{stdio:'inherit'});

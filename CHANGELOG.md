@@ -2,6 +2,11 @@
 
 All notable PixelTools changes are documented here.
 
+## Release candidate 1.0.0-rc.4
+- Add installable web app with manifest, branded PNG icons, and platform-specific install guidance.
+- Content-addressed service worker precaches app shell and static tools; initial setup requires network. No processed files are added to Cache Storage.
+- New releases wait for active tabs to close instead of interrupting image operations. No downloadable source or web bundle is hosted.
+
 ## Release candidate 1.0.0-rc.3
 - Replace unavailable AI previews with two fully functional local tools: solid-color background removal and image enlargement.
 - Color removal supports click-to-sample, per-color tolerance, feathered transparency and edge-connected matching; export PNG.

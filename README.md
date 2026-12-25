@@ -1,6 +1,6 @@
 # PixelTools
 
-> Release candidate: **1.0.0-rc.3**. The public beta is deployed; see [release readiness](RELEASE_CHECKLIST.md) for remaining manual launch checks.
+> Release candidate: **1.0.0-rc.4**. The public beta is deployed; see [release readiness](RELEASE_CHECKLIST.md) for remaining manual launch checks.
 
 A premium, free online image and PDF toolkit. The product focuses on practical file workflows, clear controls and browser-local processing.
 
@@ -45,6 +45,9 @@ The public catalogue contains 18 implemented tools and no unavailable preview ca
 - JPEG exports use a selectable background color because JPEG cannot preserve transparency.
 - The Metadata Cleaner re-encodes pixels rather than copying the source file container. Browser encoders may write basic output metadata; do not treat it as a forensic sanitizer.
 - The site uses system fonts and is hosted on Cloudflare Pages. Cloudflare may independently process technical request and security data. See the [Privacy Policy](https://pixeltools-9xe.pages.dev/privacy/).
+
+## Install and offline
+Open the website online once and wait for the offline-ready message. Supported browsers can install the PWA through the app button or browser menu. The app shell and all static tools are cached by a content-addressed service worker; processed images stay in memory, not Cache Storage. Updates wait for live tabs to close to protect active exports. Offline readiness can be lost if the browser evicts storage. There is no separately hosted source archive or executable installer.
 
 ## SEO and informational pages
 - Home, About, Privacy Policy, Terms, Contact and 404.

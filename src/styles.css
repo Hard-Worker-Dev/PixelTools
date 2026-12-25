@@ -480,3 +480,15 @@ html{scroll-padding-top:100px}body{color:var(--pt-ink);background:#fbfbfe}button
   background-size:16px 16px;
   background-position:0 0,0 8px,8px -8px,-8px 0;
 }
+
+/* Installable app card */
+.pwa-card{max-width:1124px;margin:0 auto 22px;padding:18px 20px;display:flex;align-items:center;gap:16px;background:#fff;border:1px solid #e2e4f0;border-radius:16px;box-shadow:0 6px 24px #25305208}
+.pwa-card-icon{display:grid;place-items:center;flex:0 0 48px;height:48px;border-radius:12px;background:#edeaff;color:#6657e8}
+.pwa-card-copy{flex:1;min-width:0}
+.pwa-card-copy strong{font-size:15px}
+.pwa-card-copy p{font-size:12px;color:#525d72;line-height:1.5;margin:5px 0 0}
+.pwa-card-copy p svg{vertical-align:middle;color:#238e70}
+.pwa-card-copy .pwa-update{color:#634ab1;font-weight:600}
+.pwa-install{flex-shrink:0}
+@media(max-width:1180px){.pwa-card{margin-inline:28px}}
+@media(max-width:560px){.pwa-card{margin:0 20px 20px;flex-wrap:wrap;padding:14px;gap:12px}.pwa-card-copy{flex:1 1 calc(100% - 72px)}.pwa-install{width:100%}}
