@@ -1,3 +1,4 @@
+import { removeSolidColor } from "./image";
 import { describe, expect, it } from "vitest";
 import { buildPaletteFromPixels, centeredCropForRatio, clampCrop, formatBytes, getOutputMime, outputName, readImageDimensions, renderImageToTargetSize, rgbToHex, rgbToHsl, rotatedBounds } from "./image";
 
@@ -129,6 +130,52 @@ describe("image utilities", () => {
     bytes[27] = heightMinusOne & 255; bytes[28] = (heightMinusOne >> 8) & 255; bytes[29] = (heightMinusOne >> 16) & 255;
     const file = new File([buffer], "portrait.webp", { type: "image/webp" });
     await expect(readImageDimensions(file)).resolves.toEqual({ width: 1920, height: 1080 });
+  });
+
+  it("reads a large simple VP8L chunk from a bounded header sample", async () => {
+    const payloadLength = 1100000;
+    const bytes = new Uint8Array(payloadLength + 20);
+    bytes.set([0x52,0x49,0x46,0x46], 0);
+    bytes.set([0x57,0x45,0x42,0x50,0x56,0x50,0x38,0x4c], 8);
+    const view = new DataView(bytes.buffer);
+    view.setUint32(4, bytes.length - 8, true);
+    view.setUint32(16, payloadLength, true);
+    bytes.set([0x2f, 0xff, 0x1f, 0x7f, 0], 20); // 2048 x 509
+    await expect(readImageDimensions(new File([bytes], "large.webp", {type:"image/webp"}))).resolves.toEqual({width:2048,height:509});
+    await expect(readImageDimensions(new File([bytes.slice(0, 30)], "truncated.webp", {type:"image/webp"}))).rejects.toThrow("Could not read");
+  });
+
+  it("reads large simple VP8 chunk dimensions", async () => {
+    const bytes = new Uint8Array(1100020);
+    bytes.set([0x52,0x49,0x46,0x46], 0);
+    bytes.set([0x57,0x45,0x42,0x50,0x56,0x50,0x38,0x20], 8);
+    const view = new DataView(bytes.buffer);
+    view.setUint32(4, bytes.length - 8, true);
+    view.setUint32(16, bytes.length - 20, true);
+    bytes.set([0x9d,0x01,0x2a], 23);
+    view.setUint16(26, 1600, true); view.setUint16(28, 900, true);
+    await expect(readImageDimensions(new File([bytes], "large.webp", {type:"image/webp"}))).resolves.toEqual({width:1600,height:900});
+  });
+
+  it("removes edge-connected white only and preserves enclosed matching details", () => {
+    const pixels = new Uint8ClampedArray(25*4);
+    for (let y=0;y<5;y++)for(let x=0;x<5;x++){
+      const white=x===0||y===0||x===4||y===4||(x===2&&y===2);
+      pixels.set(white?[255,255,255,255]:[0,0,0,255],(y*5+x)*4);
+    }
+    removeSolidColor(pixels,5,5,{hex:"#ffffff",tolerance:0,feather:0,edgesOnly:true});
+    expect(pixels[3]).toBe(0);
+    expect(pixels[(2*5+2)*4+3]).toBe(255);
+    expect(pixels[(2*5+1)*4+3]).toBe(255);
+    removeSolidColor(pixels,5,5,{hex:"#ffffff",tolerance:0,feather:0,edgesOnly:false});
+    expect(pixels[(2*5+2)*4+3]).toBe(0);
+  });
+
+  it("feathers alpha without increasing existing opacity", () => {
+    const pixels = new Uint8ClampedArray([255,255,255,255, 225,225,225,100, 180,180,180,255, 0,0,0,0]);
+    removeSolidColor(pixels,4,1,{hex:"#ffffff",tolerance:20,feather:20,edgesOnly:false});
+    expect([pixels[3],pixels[7],pixels[11],pixels[15]]).toEqual([0,50,255,0]);
+    expect(() => removeSolidColor(new Uint8ClampedArray(4),1.5,1,{hex:"#ffffff",tolerance:0,feather:0,edgesOnly:true})).toThrow();
   });
 
   it("rejects files whose header does not match a supported image", async () => {

@@ -28,6 +28,9 @@ export interface RenderOptions {
   watermarkColor?: string;
   backgroundColor?: string;
   fitMode?: "stretch" | "contain" | "cover";
+  enlargeFactor?: 2 | 3 | 4;
+  scaleMode?: "smooth" | "pixel";
+  colorKey?: { hex: string; tolerance: number; feather: number; edgesOnly: boolean };
 }
 
 
@@ -79,25 +82,26 @@ export async function readImageDimensions(file: File): Promise<ImageDimensions> 
     }
   }
 
-  if (file.type === "image/webp" && bytes.length >= 30 && ascii(0, 4) === "RIFF" && ascii(8, 4) === "WEBP") {
+  if (file.type === "image/webp" && bytes.length >= 25 && ascii(0, 4) === "RIFF" && ascii(8, 4) === "WEBP") {
     let offset = 12;
     while (offset + 8 <= bytes.length) {
       const kind = ascii(offset, 4);
       const chunkLength = view.getUint32(offset + 4, true);
       const data = offset + 8;
-      if (data + chunkLength > bytes.length) break;
-      if (kind === "VP8X" && chunkLength >= 10) {
+      // The image payload can exceed the header sample, but the dimension bytes must be present.
+      if (data + chunkLength > file.size) break;
+      if (kind === "VP8X" && chunkLength >= 10 && data + 10 <= bytes.length) {
         const width = 1 + bytes[data + 4] + (bytes[data + 5] << 8) + (bytes[data + 6] << 16);
         const height = 1 + bytes[data + 7] + (bytes[data + 8] << 8) + (bytes[data + 9] << 16);
         return dimensions(width, height);
       }
-      if (kind === "VP8L" && chunkLength >= 5 && bytes[data] === 0x2f) {
+      if (kind === "VP8L" && chunkLength >= 5 && data + 5 <= bytes.length && bytes[data] === 0x2f) {
         const b1 = bytes[data + 1], b2 = bytes[data + 2], b3 = bytes[data + 3], b4 = bytes[data + 4];
         const width = 1 + (b1 & 0x3f) + ((b2 & 0x3f) << 6);
         const height = 1 + ((b2 >> 6) & 0x03) + (b3 << 2) + ((b4 & 0x0f) << 10);
         return dimensions(width, height);
       }
-      if (kind === "VP8 " && chunkLength >= 10 && bytes[data + 3] === 0x9d && bytes[data + 4] === 0x01 && bytes[data + 5] === 0x2a) {
+      if (kind === "VP8 " && chunkLength >= 10 && data + 10 <= bytes.length && bytes[data + 3] === 0x9d && bytes[data + 4] === 0x01 && bytes[data + 5] === 0x2a) {
         return dimensions(view.getUint16(data + 6, true) & 0x3fff, view.getUint16(data + 8, true) & 0x3fff);
       }
       offset += 8 + chunkLength + (chunkLength & 1);
@@ -199,6 +203,58 @@ function roundedRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, wi
   ctx.arcTo(x, y, x + r, y, r);
   ctx.closePath();
 }
+/**
+ * Turn matching colors transparent without machine learning. Edge-connected
+ * mode protects enclosed same-color details; the all-pixels mode is useful
+ * for logos/pixel art. Existing alpha is only reduced, never increased.
+ */
+export function removeSolidColor(
+  pixels: Uint8ClampedArray, width: number, height: number,
+  options: { hex: string; tolerance: number; feather: number; edgesOnly: boolean }
+): void {
+  const count = width * height;
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || count > 12000000 || pixels.length !== count * 4) {
+    throw new Error("Color removal supports up to 12 megapixels. Resize the image first.");
+  }
+  if (!/^#[0-9a-f]{6}$/i.test(options.hex)
+    || !Number.isFinite(options.tolerance) || options.tolerance < 0 || options.tolerance > 255
+    || !Number.isFinite(options.feather) || options.feather < 0 || options.feather > 255) {
+    throw new Error("Choose a valid background color, tolerance and feather.");
+  }
+  const target = [1,3,5].map(i => parseInt(options.hex.slice(i, i + 2), 16));
+  const tolerance = options.tolerance;
+  const limit = Math.min(255, tolerance + options.feather);
+  const distance = (i: number) => Math.max(Math.abs(pixels[i * 4] - target[0]), Math.abs(pixels[i * 4 + 1] - target[1]), Math.abs(pixels[i * 4 + 2] - target[2]));
+  const reduceAlpha = (i: number, d: number) => {
+    if (d <= tolerance) pixels[i * 4 + 3] = 0;
+    else if (d < limit) pixels[i * 4 + 3] = Math.round(pixels[i * 4 + 3] * (d - tolerance) / (limit - tolerance));
+  };
+  if (!options.edgesOnly) {
+    for (let i = 0; i < count; i++) reduceAlpha(i, distance(i));
+    return;
+  }
+  const seen = new Uint8Array(count);
+  const queue = new Int32Array(count);
+  let head = 0, tail = 0;
+  const visit = (i: number) => {
+    if (seen[i]) return;
+    seen[i] = 1;
+    const d = distance(i);
+    if (pixels[i * 4 + 3] !== 0 && d > tolerance && d >= limit) return;
+    queue[tail++] = i;
+    reduceAlpha(i, d);
+  };
+  for (let x = 0; x < width; x++) { visit(x); visit((height - 1) * width + x); }
+  for (let y = 0; y < height; y++) { visit(y * width); visit(y * width + width - 1); }
+  while (head < tail) {
+    const i = queue[head++];
+    if (i % width > 0) visit(i - 1);
+    if (i % width < width - 1) visit(i + 1);
+    if (i >= width) visit(i - width);
+    if (i < count - width) visit(i + width);
+  }
+}
+
 export async function renderImage(file: File, options: RenderOptions = {}): Promise<Blob> {
   if (!file.type.startsWith("image/")) throw new Error("Choose a valid image file.");
   const bitmap = await createImageBitmap(file);
@@ -206,15 +262,20 @@ export async function renderImage(file: File, options: RenderOptions = {}): Prom
     const crop = options.crop ? clampCrop(options.crop, bitmap.width, bitmap.height) : { x: 0, y: 0, width: bitmap.width, height: bitmap.height };
     const rotate = ((options.rotate ?? 0) % 360 + 360) % 360;
     const bounds = rotatedBounds(crop.width, crop.height, rotate);
-    const width = Math.max(1, Math.round(options.width ?? bounds.width));
-    const height = Math.max(1, Math.round(options.height ?? bounds.height));
+    const width = Math.max(1, Math.round(options.enlargeFactor ? bounds.width * options.enlargeFactor : options.width ?? bounds.width));
+    const height = Math.max(1, Math.round(options.enlargeFactor ? bounds.height * options.enlargeFactor : options.height ?? bounds.height));
     if (width > 12000 || height > 12000 || width * height > 60000000) throw new Error("Output cannot exceed 12,000 pixels per side or 60 megapixels total.");
-    const mime = (options.cornerRadius ?? 0) > 0 ? "image/png" : getOutputMime(options.format ?? "image/jpeg");
+    if (options.colorKey && width * height > 12000000) throw new Error("Color removal supports up to 12 megapixels. Resize the image first.");
+    const mime = options.colorKey || (options.cornerRadius ?? 0) > 0 ? "image/png" : getOutputMime(options.format ?? "image/jpeg");
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("Your browser could not start image processing.");
+    if (options.scaleMode) {
+      ctx.imageSmoothingEnabled = options.scaleMode === "smooth";
+      if (options.scaleMode === "smooth") ctx.imageSmoothingQuality = "high";
+    }
     if (mime === "image/jpeg") {
       ctx.fillStyle = options.backgroundColor ?? "#FFFFFF";
       ctx.fillRect(0, 0, width, height);
@@ -245,6 +306,11 @@ export async function renderImage(file: File, options: RenderOptions = {}): Prom
     if (filters.length) ctx.filter = filters.join(" ");
     ctx.drawImage(bitmap, crop.x, crop.y, crop.width, crop.height, -crop.width / 2, -crop.height / 2, crop.width, crop.height);
     ctx.restore();
+    if (options.colorKey) {
+      const data = ctx.getImageData(0, 0, width, height);
+      removeSolidColor(data.data, width, height, options.colorKey);
+      ctx.putImageData(data, 0, 0);
+    }
     const watermark = options.watermark?.trim();
     if (watermark) {
       ctx.save();
@@ -286,7 +352,16 @@ export async function renderImage(file: File, options: RenderOptions = {}): Prom
         logo.close();
       }
     }
-    return await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("Could not export this image format.")), mime, Math.min(1, Math.max(0.1, options.quality ?? 0.85))));
+    try {
+      return await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => {
+        if (!blob?.size) { reject(new Error("Could not export this image format.")); return; }
+        if (blob.type !== mime) { reject(new Error("This browser cannot encode the selected format. Choose JPG or PNG, or use a different browser.")); return; }
+        resolve(blob);
+      }, mime, Math.min(1, Math.max(0.1, options.quality ?? 0.85))));
+    } finally {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
   } finally {
     bitmap.close();
   }
