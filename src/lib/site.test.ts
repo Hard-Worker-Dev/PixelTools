@@ -9,7 +9,7 @@ describe("published site contract", () => {
     for (const path of ["public/about/index.html", "public/privacy/index.html", "public/terms/index.html", "public/contact/index.html", "public/404.html"]) expect(existsSync(resolve(root, path)), path).toBe(true);
   });
   it("adds SEO metadata and FAQ schema to all tool pages", () => {
-    const slugs = ["image-compressor","image-resizer","image-cropper","image-converter","image-rotator","image-flipper","image-watermark","rounded-corners","image-blur","grayscale-converter","image-color-picker","image-metadata-viewer","image-to-base64","image-metadata-cleaner","batch-image-converter","image-to-pdf"];
+    const slugs = ["image-compressor","image-resizer","image-cropper","image-converter","image-rotator","image-flipper","image-watermark","rounded-corners","image-blur","grayscale-converter","image-color-picker","image-metadata-viewer","image-to-base64","image-metadata-cleaner","batch-image-converter","image-to-pdf","solid-color-background-remover","image-enlarger"];
     for (const slug of slugs) {
       const html = read("public/tools/" + slug + "/index.html");
       expect(html, slug).toContain("<title>");
@@ -31,7 +31,7 @@ describe("published site contract", () => {
 
   it("includes every published page in the sitemap", () => {
     const sitemap = read("public/sitemap.xml");
-    const paths = ["/","/about/","/privacy/","/terms/","/contact/","/tools/image-compressor/","/tools/image-resizer/","/tools/image-cropper/","/tools/image-converter/","/tools/image-rotator/","/tools/image-flipper/","/tools/image-watermark/","/tools/rounded-corners/","/tools/image-blur/","/tools/grayscale-converter/","/tools/image-color-picker/","/tools/image-metadata-viewer/","/tools/image-to-base64/","/tools/image-metadata-cleaner/","/tools/batch-image-converter/","/tools/image-to-pdf/"];
+    const paths = ["/","/about/","/privacy/","/terms/","/contact/","/tools/image-compressor/","/tools/image-resizer/","/tools/image-cropper/","/tools/image-converter/","/tools/image-rotator/","/tools/image-flipper/","/tools/image-watermark/","/tools/rounded-corners/","/tools/image-blur/","/tools/grayscale-converter/","/tools/image-color-picker/","/tools/image-metadata-viewer/","/tools/image-to-base64/","/tools/image-metadata-cleaner/","/tools/batch-image-converter/","/tools/image-to-pdf/","/tools/solid-color-background-remover/","/tools/image-enlarger/"];
     for (const path of paths) expect(sitemap).toContain("https://pixeltools-9xe.pages.dev" + path);
   });
   it("keeps every static page internal navigation link resolvable", () => {
@@ -56,7 +56,7 @@ describe("published site contract", () => {
     const headers = read("public/_headers");
     for (const value of ["Strict-Transport-Security: max-age=31536000; includeSubDomains","X-Content-Type-Options: nosniff","Referrer-Policy:","X-Frame-Options: DENY","Content-Security-Policy:","frame-ancestors \'none\'"]) expect(headers).toContain(value);
   });
-  it("does not claim AI tools are live", () => expect(read("public/about/index.html")).toContain("not available yet"));
+  it("does not claim AI tools are live", () => expect(read("public/about/index.html")).toContain("AI subject detection and AI super-resolution are not available"));
   it("uses local system fonts without remote font requests", () => {
     const css = read("src/styles.css");
     const headers = read("public/_headers");
@@ -97,7 +97,7 @@ describe("published site contract", () => {
       ".github/ISSUE_TEMPLATE/feature_request.yml",
       ".github/ISSUE_TEMPLATE/config.yml"
     ]) expect(existsSync(resolve(root, path)), path).toBe(true);
-    expect(read("package.json")).toContain('"version": "1.0.0-rc.2"');
+    expect(read("package.json")).toContain('"version": "1.0.0-rc.3"');
     expect(read("RELEASE_CHECKLIST.md")).toContain("Manual acceptance still required");
   });
   it("runs release CI manually and preserves successful build artifacts", () => {

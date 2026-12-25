@@ -60,6 +60,18 @@ describe("browser image rendering pipeline", () => {
     expect(toBlobSpy).toHaveBeenCalledOnce();
   });
 
+  it("enlarges decoded pixels by factor with selectable smoothing", async () => {
+    const file = new File(["source"],"source.png",{type:"image/png"});
+    await renderImage(file,{enlargeFactor:3,scaleMode:"pixel",format:"image/png"});
+    expect(context.imageSmoothingEnabled).toBe(false);
+    expect(scale).toHaveBeenCalledWith(3,3);
+    expect(context.translate).toHaveBeenCalledWith(300,150);
+    await renderImage(file,{enlargeFactor:2,scaleMode:"smooth",format:"image/png"});
+    expect(context.imageSmoothingEnabled).toBe(true);
+    expect(context.imageSmoothingQuality).toBe("high");
+    expect(scale).toHaveBeenCalledWith(2,2);
+  });
+
   it("rejects browser PNG fallback when WebP encoding was requested", async () => {
     toBlobSpy.mockImplementation((callback: BlobCallback) => callback(new Blob(["png"], {type:"image/png"})));
     const file = new File(["source"], "source.jpg", {type:"image/jpeg"});

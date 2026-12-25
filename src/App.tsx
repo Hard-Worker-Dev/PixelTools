@@ -14,7 +14,7 @@ import {
 type ToolId =
   | "compress" | "resize" | "crop" | "convert" | "rotate" | "flip"
   | "watermark" | "rounded" | "blur" | "grayscale" | "color"
-  | "metadata" | "base64" | "metadata-cleaner" | "batch" | "image-to-pdf";
+  | "metadata" | "base64" | "metadata-cleaner" | "batch" | "image-to-pdf" | "background" | "upscaler";
 
 const tools: Array<{ id: string; title: string; desc: string; icon: string; tag: string; comingSoon?: boolean; category?: "optimize" | "edit" | "inspect" | "batch" | "pdf"; }> = [
   { id: "compress", title: "Image Compressor", desc: "Reduce file size with adjustable output quality.", icon: "◈", tag: "Popular", category: "optimize" },
@@ -33,8 +33,8 @@ const tools: Array<{ id: string; title: string; desc: string; icon: string; tag:
   { id: "base64", title: "Image to Base64", desc: "Create a Base64 data URL and copy it.", icon: "⌘", tag: "Developer", category: "inspect" },
   { id: "batch", title: "Batch Image Converter", desc: "Convert and optimize up to 30 images at once, then download them individually or as one ZIP.", icon: "▤", tag: "New", category: "batch" },
   { id: "image-to-pdf", title: "Image to PDF", desc: "Combine JPG, PNG or WebP images into an ordered, multi-page A4 PDF.", icon: "▧", tag: "New", category: "pdf" },
-  { id: "background", title: "Background Remover", desc: "AI-powered background removal.", icon: "✧", tag: "Coming soon", comingSoon: true },
-  { id: "upscaler", title: "AI Image Upscaler", desc: "Increase image resolution with an AI model.", icon: "⤢", tag: "Coming soon", comingSoon: true }
+  { id: "background", title: "Solid-Color Background Remover", desc: "Remove a chosen background color and export a transparent PNG. Best for logos and plain backgrounds.", icon: "✧", tag: "Transparent PNG", category: "edit" },
+  { id: "upscaler", title: "Image Enlarger", desc: "Scale images by 2×, 3× or 4× with smooth interpolation or sharp pixel-art edges.", icon: "⤢", tag: "2×–4×", category: "optimize" }
 ];
 
 const toolCategories = [
@@ -61,7 +61,7 @@ const toolSlugs: Record<ToolId, string> = {
   watermark: "image-watermark", rounded: "rounded-corners", blur: "image-blur",
   grayscale: "grayscale-converter", color: "image-color-picker",
   metadata: "image-metadata-viewer", base64: "image-to-base64", "metadata-cleaner": "image-metadata-cleaner",
-  batch: "batch-image-converter", "image-to-pdf": "image-to-pdf"
+  batch: "batch-image-converter", "image-to-pdf": "image-to-pdf", background: "solid-color-background-remover", upscaler: "image-enlarger"
 };
 
 function getInitialTool(): ToolId | null {
@@ -91,7 +91,13 @@ export default function App() {
   const [showGpsLocation, setShowGpsLocation] = useState(false);
   const [width, setWidth] = useState("");
   const [height, setHeight] = useState("");
-  const [format, setFormat] = useState<ImageFormat>("image/webp");
+  const [format, setFormat] = useState<ImageFormat>(() => getInitialTool() === "upscaler" ? "image/png" : "image/webp");
+  const [keyColor, setKeyColor] = useState("#ffffff");
+  const [keyTolerance, setKeyTolerance] = useState(24);
+  const [keyFeather, setKeyFeather] = useState(16);
+  const [edgesOnly, setEdgesOnly] = useState(true);
+  const [enlargeFactor, setEnlargeFactor] = useState<2 | 3 | 4>(2);
+  const [scaleMode, setScaleMode] = useState<"smooth" | "pixel">("smooth");
   const [rotate, setRotate] = useState(0);
   const [flipX, setFlipX] = useState(false);
   const [flipY, setFlipY] = useState(false);
@@ -243,7 +249,9 @@ export default function App() {
     setCropSelectionValue(dimensions.width > 0 && dimensions.height > 0
       ? { x1: 0, y1: 0, x2: 1, y2: 1 }
       : null);
-    setFormat("image/webp");
+    setFormat(active === "upscaler" ? "image/png" : "image/webp");
+    setKeyColor("#ffffff"); setKeyTolerance(24); setKeyFeather(16); setEdgesOnly(true);
+    setEnlargeFactor(2); setScaleMode("smooth");
     setRotate(0);
     setFlipX(false);
     setFlipY(false);
@@ -388,7 +396,9 @@ export default function App() {
     setWatermarkSize(3.5);
     setCornerRadius(32);
     setBlur(4);
-    setFormat("image/webp");
+    setFormat(id === "upscaler" ? "image/png" : "image/webp");
+    setKeyColor("#ffffff"); setKeyTolerance(24); setKeyFeather(16); setEdgesOnly(true);
+    setEnlargeFactor(2); setScaleMode("smooth");
     setQuality(80);
     setCompressionMode("quality");
     setTargetSizeKb("200");
@@ -534,6 +544,15 @@ export default function App() {
           options.grayscale = true;
           options.format = format;
           break;
+        case "background":
+          options.colorKey = {hex:keyColor,tolerance:keyTolerance,feather:keyFeather,edgesOnly};
+          options.format = "image/png";
+          break;
+        case "upscaler":
+          options.enlargeFactor = enlargeFactor;
+          options.scaleMode = scaleMode;
+          options.format = format;
+          break;
         case "metadata-cleaner":
           options.format = format;
           break;
@@ -592,7 +611,11 @@ export default function App() {
       const x = (event.clientX - rect.left - offsetX) / renderedWidth;
       const y = (event.clientY - rect.top - offsetY) / renderedHeight;
       if (x < 0 || x > 1 || y < 0 || y > 1) return;
-      setSample(await sampleImageColor(file, x, y));
+      const selection = fileSelectionId.current;
+      const picked = await sampleImageColor(file, x, y);
+      if (selection !== fileSelectionId.current) return;
+      if (active === "background") { setKeyColor(picked.hex.toLowerCase()); setResult(null); setResultPreview(""); }
+      else setSample(picked);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not sample this pixel.");
     }
@@ -640,6 +663,11 @@ export default function App() {
     anchor.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1500);
   };
+
+  const invalidateNewToolOutput = () => { setResult(null); setResultPreview(""); setError(""); };
+  const enlargedWidth = dimensions.width * enlargeFactor;
+  const enlargedHeight = dimensions.height * enlargeFactor;
+  const enlargedTooLarge = enlargedWidth > 12000 || enlargedHeight > 12000 || enlargedWidth * enlargedHeight > 60000000;
 
   const toolName = tools.find(t => t.id === active)?.title ?? "";
   const base64Output = base64Mode === "data-url" ? base64Text : base64Text.slice(base64Text.indexOf(",") + 1);
@@ -766,7 +794,7 @@ export default function App() {
       </section>
       <section className="trust-strip"><span><LockKeyhole size={16}/> Your images stay on your device</span><span><Check size={16}/> No sign-up required</span><span><Sparkles size={16}/> Always free</span></section>
       <section className="tools-section" id="tools">
-        <div className="section-heading"><div><div className="eyebrow">THE TOOLKIT</div><h2>Find the right tool.<br/><span>Get straight to work.</span></h2></div><p>Sixteen focused tools for image editing, optimization, batch workflows and PDFs. Search by task or browse a category.</p></div>
+        <div className="section-heading"><div><div className="eyebrow">THE TOOLKIT</div><h2>Find the right tool.<br/><span>Get straight to work.</span></h2></div><p>Eighteen focused tools for image editing, optimization, batch workflows and PDFs. Search by task or browse a category.</p></div>
         <div className="tool-discovery">
           <label className="tool-search-label" htmlFor="tool-search">What would you like to do?</label>
           <input id="tool-search" className="tool-search" type="search" placeholder="Try “compress”, “watermark” or “PDF”…" value={toolSearch} onChange={e => setToolSearch(e.target.value)} />
@@ -777,9 +805,9 @@ export default function App() {
         {filteredTools.length === 0 && <div className="empty-tools"><p>No matching tools found. Try a broader search or reset the filters.</p><button type="button" className="text-action" onClick={() => { setToolSearch(""); setToolCategory("all"); }}>Clear filters</button></div>}
       </section>
       <section className="benefits-section" aria-labelledby="benefits-title"><div className="section-heading"><div><div className="eyebrow">MADE FOR EVERYDAY WORK</div><h2 id="benefits-title">Simple tools.<br/><span>Thoughtful details.</span></h2></div><p>Useful controls without the clutter. PixelTools is designed to make common file tasks feel straightforward.</p></div><div className="benefit-grid"><article className="benefit-card"><span><LockKeyhole size={20}/></span><h3>Private by default</h3><p>Your selected images are processed in your browser, not uploaded to a PixelTools image-processing server.</p></article><article className="benefit-card"><span><Check size={20}/></span><h3>Clear, practical controls</h3><p>Preview your work, adjust the settings that matter and download a result in a format you understand.</p></article><article className="benefit-card"><span><Sparkles size={20}/></span><h3>Free and straightforward</h3><p>No account, subscription or paywall for the tools that are currently available.</p></article></div></section>
-      <section className="privacy-section" id="privacy"><div className="privacy-icon"><ShieldCheck size={25}/></div><div><div className="eyebrow">YOUR PRIVACY MATTERS</div><h2>Your images are <span>yours.</span></h2><p>Working tools process your images directly in your browser. Your files are not uploaded to PixelTools servers, and there is no account to create. AI background removal and upscaling are not enabled yet.</p></div><div className="privacy-stamp"><LockKeyhole size={18}/><b>PRIVATE</b><small>By design</small></div></section>
+      <section className="privacy-section" id="privacy"><div className="privacy-icon"><ShieldCheck size={25}/></div><div><div className="eyebrow">YOUR PRIVACY MATTERS</div><h2>Your images are <span>yours.</span></h2><p>Working tools process your images directly in your browser. Your files are not uploaded to PixelTools servers, and there is no account to create. Solid-color removal and image enlargement use local, non-AI methods.</p></div><div className="privacy-stamp"><LockKeyhole size={18}/><b>PRIVATE</b><small>By design</small></div></section>
       <section className="how-section" id="how"><div className="eyebrow">THREE SIMPLE STEPS</div><h2>From upload to <span>done.</span></h2><div className="steps"><div><b>01</b><h3>Choose a tool</h3><p>Pick the image task you want to get done.</p></div><div><b>02</b><h3>Add your files</h3><p>Drop a file or browse your device. That's it.</p></div><div><b>03</b><h3>Download & go</h3><p>Process locally and save your finished result.</p></div></div></section>
-      <section className="faq-section" aria-labelledby="faq-title"><div className="eyebrow">GOOD TO KNOW</div><h2 id="faq-title">A few quick answers.</h2><div className="faq-list"><details><summary>Are my images uploaded to PixelTools?</summary><p>No. Current image tools process selected files in your browser. The image-processing workflow does not upload your selected image to a PixelTools server. The hosting provider may still process routine technical request and security data; see the Privacy Policy.</p></details><details><summary>Is PixelTools free to use?</summary><p>Yes. The current release has no subscription, paid gate or advertisements.</p></details><details><summary>Which image formats are supported?</summary><p>The current image workflows accept JPG, PNG and WebP. Individual tools explain their available output formats and limitations.</p></details><details><summary>Are the AI tools available?</summary><p>Background Remover and AI Image Upscaler are marked Coming Soon. They are not advertised as working tools until their processing pipelines are implemented and tested.</p></details></div></section>
+      <section className="faq-section" aria-labelledby="faq-title"><div className="eyebrow">GOOD TO KNOW</div><h2 id="faq-title">A few quick answers.</h2><div className="faq-list"><details><summary>Are my images uploaded to PixelTools?</summary><p>No. Current image tools process selected files in your browser. The image-processing workflow does not upload your selected image to a PixelTools server. The hosting provider may still process routine technical request and security data; see the Privacy Policy.</p></details><details><summary>Is PixelTools free to use?</summary><p>Yes. The current release has no subscription, paid gate or advertisements.</p></details><details><summary>Which image formats are supported?</summary><p>The current image workflows accept JPG, PNG and WebP. Individual tools explain their available output formats and limitations.</p></details><details><summary>Are the AI tools available?</summary><p>The 18 working tools include solid-color background removal and image enlargement. Neither uses AI; semantic subject detection and AI super-resolution are not available.</p></details></div></section>
     </main>
     <footer><a className="brand" href="/"><span className="brand-mark"><ImageIcon size={17}/></span>pixel<span>tools</span></a><p>Thoughtful image tools. Free for everyone.</p><nav className="footer-links"><a href="/about/">About</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="/contact/">Contact</a></nav><small>© 2026 PixelTools. Made for the web.</small></footer>
 
@@ -790,7 +818,7 @@ export default function App() {
         {!["image-to-pdf", "batch"].includes(active) && <div className="workflow-steps" aria-label="Tool workflow"><span className={!file ? "current" : "done"}><b>1</b> Add image</span><span className={file ? "current" : ""}><b>2</b> Adjust options</span><span className={result ? "done current" : ""}><b>3</b> Download</span></div>}
         {!file ? <button className="dropzone" onClick={() => inputRef.current?.click()} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); selectFile(e.dataTransfer.files[0]); }}><span className="upload-icon"><UploadCloud size={28}/></span><b>Drop your image here</b><span>or click to browse files</span><small>JPG, PNG, WebP · Up to 25 MB</small></button> : <div className="workspace">
           <div className="preview-panel">
-            {preview ? <div className={active === "crop" ? "preview-image-frame crop-mode" : "preview-image-frame"} onPointerDown={active === "crop" ? cropPointerDown : undefined} onPointerMove={active === "crop" ? cropPointerMove : undefined} onPointerUp={active === "crop" ? cropPointerUp : undefined} onPointerCancel={() => { cropDragging.current = false; }}><img src={preview} alt="Selected image preview" onClick={active === "color" ? sampleColor : undefined} onKeyDown={active === "color" ? async e => { if ((e.key === "Enter" || e.key === " ") && file) { e.preventDefault(); try { setSample(await sampleImageColor(file, 0.5, 0.5)); } catch { setError("Could not sample the center pixel."); } } } : undefined} tabIndex={active === "color" ? 0 : undefined} role={active === "color" ? "button" : undefined} aria-label={active === "color" ? "Sample image color. Click or press Enter to read the center pixel." : undefined} className={active === "color" ? "sample-cursor" : ""}/>{active === "crop" && cropSelection && <div className="crop-selection-overlay" aria-hidden="true" style={{left: Math.min(cropSelection.x1,cropSelection.x2)*100 + "%", top: Math.min(cropSelection.y1,cropSelection.y2)*100 + "%", width: Math.abs(cropSelection.x2-cropSelection.x1)*100 + "%", height: Math.abs(cropSelection.y2-cropSelection.y1)*100 + "%"}}/>}</div> : <p className="hint">Checking image dimensions and preparing a safe preview…</p>}
+            {preview ? <div className={active === "crop" ? "preview-image-frame crop-mode" : "preview-image-frame"} onPointerDown={active === "crop" ? cropPointerDown : undefined} onPointerMove={active === "crop" ? cropPointerMove : undefined} onPointerUp={active === "crop" ? cropPointerUp : undefined} onPointerCancel={() => { cropDragging.current = false; }}><img src={preview} alt="Selected image preview" onClick={(active === "color" || active === "background") && !busy ? sampleColor : undefined} onKeyDown={(active === "color" || active === "background") && !busy ? async e => { if ((e.key === "Enter" || e.key === " ") && file) { e.preventDefault(); try { const selection=fileSelectionId.current; const picked=await sampleImageColor(file, 0.5, 0.5); if(selection!==fileSelectionId.current)return; if(active==="background"){setKeyColor(picked.hex.toLowerCase());setResult(null);setResultPreview("");}else setSample(picked); } catch { setError("Could not sample the center pixel."); } } } : undefined} tabIndex={active === "color" || active === "background" ? 0 : undefined} role={active === "color" || active === "background" ? "button" : undefined} aria-label={active === "color" || active === "background" ? "Sample image color. Click or press Enter to read the center pixel." : undefined} className={active === "color" || active === "background" ? "sample-cursor" : ""}/>{active === "crop" && cropSelection && <div className="crop-selection-overlay" aria-hidden="true" style={{left: Math.min(cropSelection.x1,cropSelection.x2)*100 + "%", top: Math.min(cropSelection.y1,cropSelection.y2)*100 + "%", width: Math.abs(cropSelection.x2-cropSelection.x1)*100 + "%", height: Math.abs(cropSelection.y2-cropSelection.y1)*100 + "%"}}/>}</div> : <p className="hint">Checking image dimensions and preparing a safe preview…</p>}
             <div className="preview-caption"><span>{file.name}</span><b>{formatBytes(file.size)}</b></div>
             {active === "color" && <small className="hint">Click anywhere on the image to sample a pixel.</small>}
           </div>
@@ -845,13 +873,15 @@ export default function App() {
             {active === "blur" && <><label htmlFor="pixeltool-field-26">Blur strength <b>{blur}px</b></label><input id="pixeltool-field-26" type="range" min="1" max="20" value={blur} onChange={e => setBlur(Number(e.target.value))}/><label htmlFor="pixeltool-field-27">Output format</label><select id="pixeltool-field-27" className="text-input" value={format} onChange={e => setFormat(e.target.value as ImageFormat)}><option value="image/webp">WebP</option><option value="image/jpeg">JPG</option><option value="image/png">PNG</option></select></>}
             {active === "grayscale" && <><p className="hint">Convert the image to grayscale while preserving its dimensions.</p><label htmlFor="pixeltool-field-28">Output format</label><select id="pixeltool-field-28" className="text-input" value={format} onChange={e => setFormat(e.target.value as ImageFormat)}><option value="image/webp">WebP</option><option value="image/jpeg">JPG</option><option value="image/png">PNG</option></select></>}
             {active === "color" && <><p className="hint">Click a pixel in the preview to sample it. The palette below is generated from the whole image.</p>{sample && <div className="sample-result"><span style={{ background: sample.hex }}></span><div><b>{sample.hex}</b><small>RGB({sample.r}, {sample.g}, {sample.b}) · HSL({rgbToHsl(sample.r, sample.g, sample.b).h}, {rgbToHsl(sample.r, sample.g, sample.b).s}%, {rgbToHsl(sample.r, sample.g, sample.b).l}%)</small></div><button className="secondary-btn" onClick={() => copyText(sample.hex)}><Copy size={14}/>{copied ? "Copied" : "Copy HEX"}</button><button className="secondary-btn" onClick={() => copyText("rgb(" + sample.r + ", " + sample.g + ", " + sample.b + ")")}><Copy size={14}/>Copy RGB</button><button className="secondary-btn" onClick={() => { const hsl = rgbToHsl(sample.r, sample.g, sample.b); copyText("hsl(" + hsl.h + ", " + hsl.s + "%, " + hsl.l + "%)"); }}><Copy size={14}/>Copy HSL</button></div>}<div className="palette-panel"><div className="palette-heading"><b>Image color palette</b><button type="button" className="secondary-btn" onClick={() => copyText(palette.map(color => color.hex).join(", "))} disabled={palette.length === 0}><Copy size={13}/> Copy all</button></div>{palette.length > 0 ? <div className="palette-grid">{palette.map(color => <button type="button" key={color.hex} className="palette-color" onClick={() => copyText(color.hex)} title={"Copy " + color.hex + " · " + color.count + " pixels"}><span style={{ background: color.hex }}></span><b>{color.hex}</b></button>)}</div> : <p className="hint">Building a palette from the image…</p>}</div></>}
+            {active === "background" && <><label htmlFor="key-color">Color to remove</label><input id="key-color" className="text-input color-input" type="color" value={keyColor} disabled={busy} onChange={e=>{setKeyColor(e.target.value);invalidateNewToolOutput();}}/><p className="hint">Pick a color or click the image preview to sample the background. This is color-based removal, not AI subject detection.</p><label htmlFor="key-tolerance">Color tolerance <b>{keyTolerance}</b></label><input id="key-tolerance" type="range" min="0" max="128" value={keyTolerance} disabled={busy} onChange={e=>{setKeyTolerance(Number(e.target.value));invalidateNewToolOutput();}}/><label htmlFor="key-feather">Soft edges <b>{keyFeather}</b></label><input id="key-feather" type="range" min="0" max="64" value={keyFeather} disabled={busy} onChange={e=>{setKeyFeather(Number(e.target.value));invalidateNewToolOutput();}}/><label className="check-label"><input type="checkbox" checked={edgesOnly} disabled={busy} onChange={e=>{setEdgesOnly(e.target.checked);invalidateNewToolOutput();}}/> Remove edge-connected color only (protects enclosed details)</label><p className="hint">Higher tolerance removes a wider color range. Export is transparent PNG. Best with solid-color backgrounds, logos and graphics. Maximum 12 megapixels.</p>{dimensions.width*dimensions.height>12000000&&<p className="error-msg" role="alert">Resize this image below 12 megapixels first.</p>}</>}
+            {active === "upscaler" && <><label htmlFor="enlarge-factor">Scale factor</label><select id="enlarge-factor" className="text-input" value={enlargeFactor} disabled={busy} onChange={e=>{setEnlargeFactor(Number(e.target.value) as 2|3|4);invalidateNewToolOutput();}}>{[2,3,4].map(f=><option key={f} value={f}>{f}×</option>)}</select><label htmlFor="enlarge-mode">Resampling method</label><select id="enlarge-mode" className="text-input" value={scaleMode} disabled={busy} onChange={e=>{setScaleMode(e.target.value as "smooth"|"pixel");invalidateNewToolOutput();}}><option value="smooth">Smooth interpolation · photos</option><option value="pixel">Nearest neighbor · pixel art</option></select><label htmlFor="enlarge-format">Output format</label><select id="enlarge-format" className="text-input" value={format} disabled={busy} onChange={e=>{setFormat(e.target.value as ImageFormat);invalidateNewToolOutput();}}><option value="image/png">PNG</option><option value="image/jpeg">JPG</option><option value="image/webp">WebP</option></select>{format!=="image/png"&&<><label htmlFor="enlarge-quality">Output quality <b>{quality}%</b></label><input id="enlarge-quality" type="range" min="20" max="100" value={quality} disabled={busy} onChange={e=>{setQuality(Number(e.target.value));invalidateNewToolOutput();}}/></>}<p className="hint">Estimated output: {enlargedWidth} × {enlargedHeight} px. Enlarges existing pixels without synthesizing new detail. Max 12,000 px per side and 60 megapixels.</p>{enlargedTooLarge&&<p className="error-msg" role="alert">This scale exceeds the output limit. Choose a smaller scale, or resize the source first.</p>}</>}
             {active === "metadata-cleaner" && <><p className="hint">Create a fresh copy by decoding and re-encoding the image in your browser. This removes the source file’s embedded camera metadata and GPS tags rather than copying the original binary file.</p><label htmlFor="pixeltool-field-29">Clean copy format</label><select id="pixeltool-field-29" className="text-input" value={format} onChange={e => setFormat(e.target.value as ImageFormat)}><option value="image/webp">WebP</option><option value="image/jpeg">JPG</option><option value="image/png">PNG</option></select>{format !== "image/png" && <><label htmlFor="pixeltool-field-30">Output quality <b>{quality}%</b></label><input id="pixeltool-field-30" type="range" min="20" max="100" value={quality} onChange={e => setQuality(Number(e.target.value))}/></>}<p className="metadata-privacy">Your source file is not changed. The browser may write basic output metadata during re-encoding, but original EXIF/GPS camera tags are not copied by this workflow.</p></>}
             {active === "metadata" && <div className="metadata-list"><div><span>File name</span><b>{file.name}</b></div><div><span>Format / MIME</span><b>{file.type}</b></div><div><span>File size</span><b>{formatBytes(file.size)}</b></div><div><span>Dimensions</span><b>{dimensions.width} × {dimensions.height} px</b></div><div><span>Last modified</span><b>{new Date(file.lastModified).toLocaleString()}</b></div>{exifData && Object.entries(exifData).filter(([key,value]) => ["Make","Model","DateTimeOriginal","CreateDate","ModifyDate","LensModel","ISO","FNumber","ExposureTime","FocalLength","Orientation","Software","GPSLatitude","GPSLongitude"].includes(key) && value != null && (showGpsLocation || !/^GPS/i.test(key))).map(([key,value]) => <div key={key}><span>{key}</span><b>{Array.isArray(value) ? value.join(", ") : value instanceof Date ? value.toLocaleString() : String(value)}</b></div>)}<p className="metadata-privacy">EXIF can contain camera details and GPS coordinates. GPS fields are hidden by default and omitted from copied or downloaded reports unless you explicitly include them.</p>{hasGpsMetadata && <label className="check-label metadata-gps-toggle"><input type="checkbox" checked={showGpsLocation} onChange={event => setShowGpsLocation(event.target.checked)}/> Include GPS coordinates (sensitive location information)</label>}{exifLoading ? <p className="hint">Reading local EXIF metadata…</p> : !exifData && <p className="hint">No readable EXIF data was found in this image. Some formats and apps strip camera metadata.</p>}<div className="metadata-actions"><button type="button" className="secondary-btn" onClick={saveMetadataReport}><ArrowDownToLine size={14}/> Download metadata JSON</button><button type="button" className="secondary-btn" onClick={() => copyText(JSON.stringify({fileName:file.name,mimeType:file.type,sizeBytes:file.size,width:dimensions.width,height:dimensions.height,lastModified:file.lastModified,exif:exifForOutput},null,2))}><Copy size={14}/> Copy metadata JSON</button></div></div>}
             {active === "base64" && <><label htmlFor="pixeltool-field-31">Output type</label><select id="pixeltool-field-31" className="text-input" value={base64Mode} onChange={e => setBase64Mode(e.target.value as "data-url" | "raw")}><option value="data-url">Data URL (includes MIME prefix)</option><option value="raw">Raw Base64 only</option></select><label htmlFor="pixeltool-field-32">{base64Mode === "data-url" ? "Base64 data URL" : "Raw Base64 text"}</label><textarea id="pixeltool-field-32" className="base64-output" readOnly value={base64Output} placeholder="Encoding image…" rows={8}/><div className="button-row"><button className="secondary-btn" onClick={() => copyText(base64Output)} disabled={!base64Output}><Copy size={14}/>{copied ? "Copied" : "Copy Base64"}</button><button className="secondary-btn" onClick={saveBase64} disabled={!base64Output}><ArrowDownToLine size={14}/> Save .txt</button></div><p className="hint">Data URLs include the MIME type prefix. Raw Base64 contains only the encoded payload. Both are larger than the original binary file.</p></>}
             {["crop","rotate","flip","watermark","blur","grayscale"].includes(active ?? "") && format !== "image/png" && <><label htmlFor="pixeltool-field-33">Export quality <b>{quality}%</b></label><input id="pixeltool-field-33" type="range" min="20" max="100" value={quality} onChange={e => setQuality(Number(e.target.value))}/><div className="quick-sizes quality-presets">{[["small","Smaller",65],["balanced","Balanced",80],["best","Best quality",92]].map(([id,label,value]) => <button type="button" key={id} className={quality===Number(value) ? "size-chip selected" : "size-chip"} aria-pressed={quality===Number(value)} onClick={() => setQuality(Number(value))}>{label}</button>)}</div></>}
-            {format === "image/jpeg" && !["color","metadata","base64","rounded"].includes(active ?? "") && <><label htmlFor="pixeltool-field-34">JPG background color</label><input id="pixeltool-field-34" className="text-input color-input" type="color" value={jpegBackground} onChange={e => setJpegBackground(e.target.value)}/><p className="hint">Transparent areas are filled with this color when exporting to JPG.</p></>}{error && <p className="error-msg" role="alert" aria-live="polite">{error}</p>}
-            <button type="button" className="change-file reset-options" onClick={resetOptions}>Reset settings to defaults</button>
-            {!informationalTool && <button className="primary-btn process-btn" onClick={process} disabled={busy || !dimensions.width}>{busy ? "Processing…" : result ? "Process again" : "Process image"} <ArrowRight size={16}/></button>}
+            {format === "image/jpeg" && !["color","metadata","base64","rounded","background"].includes(active ?? "") && <><label htmlFor="pixeltool-field-34">JPG background color</label><input id="pixeltool-field-34" className="text-input color-input" type="color" value={jpegBackground} onChange={e => setJpegBackground(e.target.value)}/><p className="hint">Transparent areas are filled with this color when exporting to JPG.</p></>}{error && <p className="error-msg" role="alert" aria-live="polite">{error}</p>}
+            <button type="button" className="change-file reset-options" onClick={resetOptions} disabled={busy}>Reset settings to defaults</button>
+            {!informationalTool && <button className="primary-btn process-btn" onClick={process} disabled={busy || !dimensions.width || (active==="upscaler"&&enlargedTooLarge) || (active==="background"&&dimensions.width*dimensions.height>12000000)}>{busy ? "Processing…" : result ? "Process again" : "Process image"} <ArrowRight size={16}/></button>}
             {result && <div className="result-box" role="status" aria-live="polite"><div><Check size={17}/><b>Your image is ready</b></div>{resultPreview && <img className="result-preview" src={resultPreview} alt="Processed image preview"/>}<p className="result-sizes"><span>Original <strong>{formatBytes(file.size)}</strong></span><ArrowRight size={13}/><span>New file <strong>{formatBytes(result.size)}</strong></span></p><p className="result-savings">{result.size <= file.size ? `${Math.round((file.size-result.size)/file.size*100)}% smaller` : `${Math.round((result.size-file.size)/file.size*100)}% larger`} than original</p>{compressionMessage && <p className="hint compression-notice" role="status">{compressionMessage}</p>}<button className="download-btn" onClick={download}><ArrowDownToLine size={16}/> Download image</button></div>}
             <button className="change-file" onClick={() => inputRef.current?.click()}><RotateCcw size={13}/> Replace image</button>
           </div>

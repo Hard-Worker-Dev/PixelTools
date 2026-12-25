@@ -472,3 +472,11 @@ html{scroll-padding-top:100px}body{color:var(--pt-ink);background:#fbfbfe}button
   .topbar nav.open a { padding:12px; border-radius:8px; }
   .topbar nav.open a:hover { background:#f7f6ff; }
 }
+
+/* Transparent exports must be visible even when the removed color was white. */
+.result-preview{
+  background-color:#fff;
+  background-image:linear-gradient(45deg,#e2e7ef 25%,transparent 25%),linear-gradient(-45deg,#e2e7ef 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#e2e7ef 75%),linear-gradient(-45deg,transparent 75%,#e2e7ef 75%);
+  background-size:16px 16px;
+  background-position:0 0,0 8px,8px -8px,-8px 0;
+}

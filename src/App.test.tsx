@@ -26,7 +26,7 @@ describe("PixelTools ease-of-use workflows", () => {
     render(<App />);
     expect(screen.getByText(/selected images are processed in your browser/i)).toBeTruthy();
     expect(screen.getByText(/no account, subscription or paywall/i)).toBeTruthy();
-    expect(screen.getByText(/marked Coming Soon/i)).toBeTruthy();
+    expect(screen.getByText(/Neither uses AI/i)).toBeTruthy();
   });
 
   it("lets a visitor search for an image tool", async () => {
@@ -91,8 +91,8 @@ describe("PixelTools ease-of-use workflows", () => {
 
   it("keeps roadmap ideas out of the public catalogue and distinguishes upcoming tools", () => {
     render(<App />);
-    expect(screen.getByRole("status").textContent).toContain("16 available tools");
-    expect(screen.getByRole("status").textContent).toContain("2 coming soon");
+    expect(screen.getByRole("status").textContent).toContain("18 available tools");
+    expect(screen.getByRole("status").textContent).not.toContain("coming soon");
     expect(screen.queryByRole("button", { name: /PDF to JPG/i })).toBeNull();
     expect(screen.getByRole("group", { name: "Filter tools by category" }).querySelectorAll("button")).toHaveLength(6);
   });
@@ -540,14 +540,19 @@ describe("PixelTools ease-of-use workflows", () => {
     expect(await screen.findByText("#FF0000")).toBeTruthy();
   }, 30000);
 
-  it("keeps both AI tools disabled and clearly marked as Coming Soon", () => {
+  it("offers two functional non-AI tools and no unavailable AI cards", async () => {
+    const user = userEvent.setup();
     render(<App />);
-    const background = screen.getByRole("button", { name: /Background Remover/i }) as HTMLButtonElement;
-    const upscaler = screen.getByRole("button", { name: /AI Image Upscaler/i }) as HTMLButtonElement;
-    expect(background.disabled).toBe(true);
-    expect(upscaler.disabled).toBe(true);
-    expect(background.textContent).toMatch(/Coming soon/i);
-    expect(upscaler.textContent).toMatch(/Coming soon/i);
+    const background = screen.getByRole("button", {name:/Solid-Color Background Remover/i}) as HTMLButtonElement;
+    const enlarger = screen.getByRole("button", {name:/Image Enlarger/i}) as HTMLButtonElement;
+    expect(background.disabled).toBe(false);
+    expect(enlarger.disabled).toBe(false);
+    expect(screen.queryByRole("button",{name:/AI Image Upscaler/i})).toBeNull();
+    await user.click(background);
+    expect(screen.getByRole("dialog",{name:"Solid-Color Background Remover"})).toBeTruthy();
+    await user.click(screen.getByRole("button",{name:"Close tool"}));
+    await user.click(enlarger);
+    expect(screen.getByRole("dialog",{name:"Image Enlarger"})).toBeTruthy();
   });
 
   it("downloads the processed image with an extension matching the exported MIME type", async () => {

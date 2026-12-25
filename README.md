@@ -1,6 +1,6 @@
 # PixelTools
 
-> Release candidate: **1.0.0-rc.2**. The public beta is deployed; see [release readiness](RELEASE_CHECKLIST.md) for remaining manual launch checks.
+> Release candidate: **1.0.0-rc.3**. The public beta is deployed; see [release readiness](RELEASE_CHECKLIST.md) for remaining manual launch checks.
 
 A premium, free online image and PDF toolkit. The product focuses on practical file workflows, clear controls and browser-local processing.
 
@@ -31,7 +31,10 @@ The refreshed interface includes popular task shortcuts, searchable category fil
 15. Batch Image Converter — convert up to 30 images and download each result or a ZIP archive
 16. Image to PDF — combine JPG, PNG or WebP images into an ordered multi-page A4 PDF
 
-AI Background Remover and AI Upscaler are shown as coming soon and are not counted as working tools. The public catalogue contains 16 implemented tools and these two clearly labelled previews. The 3,000-entry `TOOL_ROADMAP.md` is an internal planning inventory and is not generated as public catalogue entries or SEO pages. Batch Image Converter and Image to PDF are integrated into this release-candidate branch; independent export checks and manual browser/device acceptance remain release gates.
+17. Solid-Color Background Remover — remove a sampled or selected color with tolerance, feather and optional edge connectivity, exporting PNG
+18. Image Enlarger — choose 2×, 3× or 4× scaling, smooth or pixel-art interpolation
+
+The public catalogue contains 18 implemented tools and no unavailable preview cards. The two new tools use deterministic browser-local processing, not AI subject detection or AI super-resolution. The 3,000-entry `TOOL_ROADMAP.md` is an internal planning inventory and is not generated as public catalogue entries or SEO pages. Batch Image Converter and Image to PDF are integrated into this release-candidate branch; independent export checks and manual browser/device acceptance remain release gates.
 
 ## Privacy and safety
 - Working image tools process files locally in the browser; selected image files are not uploaded to a PixelTools image-processing server.

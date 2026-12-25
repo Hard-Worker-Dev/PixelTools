@@ -2,6 +2,12 @@
 
 All notable PixelTools changes are documented here.
 
+## Release candidate 1.0.0-rc.3
+- Replace unavailable AI previews with two fully functional local tools: solid-color background removal and image enlargement.
+- Color removal supports click-to-sample, per-color tolerance, feathered transparency and edge-connected matching; export PNG.
+- Enlarge 2×–4× using high-quality smooth or nearest-neighbor interpolation, with explicit output limits and JPG/PNG/WebP export.
+- Update links, documentation and catalogue to 18 implemented tools; no AI capability is claimed.
+
 ## Unreleased — Release 1 16-tool integration
 - Integrate Batch Image Converter with browser-local sequential processing, per-file results and ZIP32 export.
 - Integrate Image to PDF with image ordering, A4 page orientation and browser-local PDF generation.
